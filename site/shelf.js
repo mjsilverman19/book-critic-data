@@ -1,5 +1,5 @@
 // Shelf, For you and Closest critics. The shelf lives in this browser's localStorage as { slug: { v, t } },
-// where v is the reader's rating on the site's scale (4 rave … 1 pan, 0 want to read) and t the time it was set.
+// where v is the reader's rating on the site's scale (4 Loved it … 1 Disliked it, 0 want to read) and t the time it was set.
 //
 // The model, all computed in the browser from the reviews index.json already loads:
 //   1. Baseline. Every rated review is split into global mean + reviewer lean + book quality, fitted by
@@ -31,12 +31,13 @@
   const W_TASTE = 2, W_GENRE = 0.5, W_AUTHOR = 0.3, W_REPEAT = 0.15;
   const PICKS = 25;        // recommendations shown at a time beneath the shelf
   const CRITICS = 10;      // critics to follow listed beneath the shelf
-  const CHOICES = [[4, 'rave'], [3, 'positive'], [2, 'mixed'], [1, 'pan'], [0, 'want to read']];
+  const readerLabel = ['want to read', 'Disliked it', 'Torn', 'Liked it', 'Loved it'];
+  const CHOICES = [4, 3, 2, 1, 0].map(v => [v, readerLabel[v]]);
 
   let shelf = {};
   try { shelf = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { shelf = {}; }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(shelf)); } catch {} };
-  const yours = v => v ? LABEL[v] : 'want to read';
+  const yours = v => readerLabel[v];
   const day = t => t ? new Date(t).toISOString().slice(0, 10) : '';
 
   // ---- rating control on the book page ----
@@ -230,17 +231,17 @@
     { ...authorCol, f: r => esc(r.author) },
     { label: 'Date', cls: 'nw', f: dateCell },
     { label: 'Reviews', num: 1, f: r => int(r.n) },
-    { label: 'Likely', num: 1, tip: TIP.likely, f: r => `${f2(r.pred)} <span class="d">${LABEL[Math.round(r.pred)]}</span>` },
+    { label: 'Likely', num: 1, tip: TIP.likely, f: r => `${f2(r.pred)} <span class="d">${yours(Math.round(r.pred))}</span>` },
     { label: 'Why', cls: 'nw list', f: why },
   ];
   const short = b => `<a href="#/book/${enc(b.slug)}" data-book-preview="${esc(b.slug)}">${esc(b.title.split(/:\s/)[0])}</a>`;
   const shelfTake = t => t.pairs.slice().sort((p, q) => q[1] - p[1]).slice(0, 3)
     
-    .map(([b, u, v]) => `${short(b)} <span class="d">${LABEL[v]}${v === u ? '' : ', you ' + LABEL[u]}</span>`).join(', ') + (t.n > 3 ? ` <span class="d">+${t.n - 3}</span>` : '');
+    .map(([b, u, v]) => `${short(b)} <span class="d">${LABEL[v]}${v === u ? '' : ', yours ' + yours(u)}</span>`).join(', ') + (t.n > 3 ? ` <span class="d">+${t.n - 3}</span>` : '');
   const criticCols = [
     { label: 'Critic', cls: 'nw', f: t => who(t.e) },
     { label: 'On your shelf', cls: 'nw list', tip: TIP.onshelf, f: shelfTake },
-    { label: 'Also raved', cls: 'nw list', tip: TIP.raved, f: t => t.raves.length
+    { label: 'Also loved', cls: 'nw list', tip: TIP.raved, f: t => t.raves.length
       ? t.raves.map(short).join(', ') + (t.more > t.raves.length ? ` <span class="d">+${t.more - t.raves.length}</span>` : '')
       : '<span class="d">nothing else unshelved</span>' },
     { label: 'Reviews', num: 1, f: t => int(t.e.n) },
@@ -272,7 +273,7 @@
       { k: 'title', label: 'Title', f: titleCell },
       authorCol,
       { k: 'date', label: 'Date', cls: 'nw', f: dateCell },
-      { k: 'mine', label: 'Yours', num: 1, v: r => r.mine || null, f: r => r.mine ? LABEL[r.mine] : '<span class="d">want to read</span>' },
+      { k: 'mine', label: 'Yours', num: 1, v: r => r.mine || null, f: r => r.mine ? yours(r.mine) : '<span class="d">want to read</span>' },
       { k: 'n', label: 'Reviews', num: 1 },
       { k: 'mean', label: 'Mean', num: 1, f: r => f2(r.mean) },
       { k: 'adj', label: 'Adjusted', num: 1, tip: TIP.adj, f: r => f2(r.adj) },
@@ -287,7 +288,7 @@
   Object.assign(TIP, {
     likely: 'Predicted rating on the 1–4 scale: the book’s quality with critic leniency removed, adjusted for your own lean. The list order also weighs how the critics who matched you on your books rated it, your genres, and authors you liked',
     onshelf: 'This critic’s ratings of books you rated, with yours where they differ',
-    raved: 'This critic’s raves you have not shelved, best-regarded first',
+    raved: 'Other books this critic reviewed enthusiastically, best-regarded first',
   });
 
   // ---- export and import ----
