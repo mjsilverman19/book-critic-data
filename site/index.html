@@ -105,7 +105,7 @@ h1 { font-size: 20px; font-weight: normal; margin: 0 0 2px; }
 .covers .dist { margin-bottom: 6px; }
 .covers .v { font-size: 13px; color: var(--dim); }
 .covers .v b { font-weight: normal; color: var(--fg); text-transform: capitalize; }
-.legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 20px; font-size: 12px; color: var(--dim); }
+.legend { display: flex; gap: 8px 16px; flex-wrap: wrap; margin-top: 20px; font-size: 12px; color: var(--dim); }
 .legend span { display: flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; }
 .legend .s1 { box-shadow: inset 0 0 0 1px var(--pan-edge); }
@@ -229,7 +229,11 @@ html.cover-open { overflow: hidden; }
 <div id="below"></div>
 
 <script>
-const LABEL = ['', 'pan', 'mixed', 'positive', 'rave'];
+// Source data keeps its original keys. Only the displayed verdicts change.
+const LABEL = ['', 'Unfavorable', 'Mixed', 'Favorable', 'Enthusiastic'];
+const verdicts = LABEL.slice(1).reverse();
+const sourceScore = { rave: 4, positive: 3, mixed: 2, pan: 1 };
+const verdict = key => LABEL[sourceScore[key]] ?? key;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f2 = x => x == null || isNaN(x) ? '' : x.toFixed(2);
@@ -249,7 +253,7 @@ const TIP = {
   adj: 'Mean pulled toward the overall mean (3.27) as if the book had 10 extra average reviews, so books with few reviews do not dominate',
   vs: 'Average gap between this rating and the mean of the other reviews of the same book (books with 4+ reviews; shown at 20+)',
   loo: 'Mean of the other reviews of this book',
-  overall: 'Overall verdict across the reviews, as published with them',
+  overall: 'Overall verdict using the site’s four-point scale',
   adjA: 'Mean of all reviews of the author’s books, pulled toward the overall mean (3.27) as if they had 10 extra average reviews',
 };
 
@@ -311,8 +315,8 @@ async function load() {
   const [books, idx] = await Promise.all(['books', 'index'].map(f => fetch(`data/${f}.json`).then(r => r.json())));
   shards = idx.shards;
   B = books.map(([slug, title, author, pub, date, genres, dist, mean, adj, isbn, overall, bf, added]) => ({
-    slug, title, author, pub, date, year: date ? +date.slice(0, 4) : null, genres, overall, bf: !!bf, added: added || '',
-    ov: { rave: 4, positive: 3, mixed: 2, pan: 1 }[overall] ?? null,
+    slug, title, author, pub, date, year: date ? +date.slice(0, 4) : null, genres, overall: verdict(overall), bf: !!bf, added: added || '',
+    ov: sourceScore[overall] ?? null,
     hay: fold([title, author, pub, isbn].join(' ')),
   }));
   B.forEach(b => { bySlug[b.slug] = b; b.aut = baseAuthor(b.author); });
@@ -494,9 +498,9 @@ const cLink = c => c ? `<a href="#/critic/${enc(c.name)}">${esc(c.name)}</a>` : 
 const oLink = o => o ? `<a href="#/outlet/${enc(o.name)}">${esc(o.name)}</a>` : '';
 const filt = (k, v) => v ? `<span class="f" data-fk="${k}" data-fv="${esc(v)}" title="Show only ${esc(v)}">${esc(v)}</span>` : '';
 const zero = x => x ? int(x) : '<span class="d">0</span>';
-const counts = (cls = '') => ['Rave', 'Positive', 'Mixed', 'Pan'].map((label, j) =>
+const counts = (cls = '') => verdicts.map((label, j) =>
   ({ k: 'c' + j, label, num: 1, cls, v: r => r.dist[j], f: r => zero(r.dist[j]) }));
-const distTxt = d => `${d[0]} rave, ${d[1]} positive, ${d[2]} mixed, ${d[3]} pan`;
+const distTxt = d => verdicts.map((label, i) => `${d[i]} ${label.toLowerCase()}`).join(', ');
 
 // ---- views ----
 const V = {
@@ -591,7 +595,7 @@ function homePage(h) {
   };
   const recent = h.recent.map(b => `<a href="#/book/${enc(b.slug)}" data-book-preview="${esc(b.slug)}">${cover(b)}`
     + `<div class="t">${esc(shortTitle(b.title))}</div><div class="a">${esc(baseAuthor(b.author))}</div>${distBar(b.dist)}`
-    + `<div class="v">${b.overall ? `<b>${esc(b.overall)}</b> · ` : ''}${plural(b.n, 'review')}</div></a>`).join('');
+    + `<div class="v">${b.overall ? `<b>${esc(verdict(b.overall))}</b> · ` : ''}${plural(b.n, 'review')}</div></a>`).join('');
   const list = (title, sub, more, moreHref, rows, stat) => `<section><div class="sh"><h2>${title}</h2><span class="sub">${sub}</span></div>`
     + rows.map((b, i) => { const [s, l] = stat(b); return `<a class="rank" href="#/book/${enc(b.slug)}" data-book-preview="${esc(b.slug)}">`
       + `<span class="i">${i + 1}</span><span><span class="t">${esc(shortTitle(b.title))}</span><span class="a">${esc(baseAuthor(b.author))}</span>${distBar(b.dist)}</span>`
@@ -612,13 +616,13 @@ function homePage(h) {
 <section>
   <div class="sh"><h2>Recently reviewed</h2><span class="d"><a href="${href('books', '', { s: 'added' })}">View all recently reviewed books →</a></span></div>
   <div class="covers">${recent}</div>
-  <div class="legend"><span><i class="s4"></i>Rave</span><span><i class="s3"></i>Positive</span><span><i class="s2"></i>Mixed</span><span><i class="s1"></i>Pan</span></div>
+  <div class="legend">${verdicts.map((label, i) => `<span><i class="s${4-i}"></i>${label}</span>`).join('')}</div>
 </section>
 <div class="lists">
 ${list(`Most acclaimed books of ${Y}`, `Highest adjusted scores among books published in ${Y} with at least ${min} reviews`,
   `View all ${Y} books by score`, href('books', '', { y: Y, min }), h.acclaimed, b => [f2(b.adj), plural(b.n, 'review')])}
 ${list(`Most divisive books of ${Y}`, `Widest spread of critics’ verdicts among books published in ${Y} with at least ${min} reviews`,
-  `View all ${Y} books by disagreement`, href('books', '', { y: Y, min, s: 'spread' }), h.divisive, b => [plural(b.dist[0], 'rave'), plural(b.dist[3], 'pan')])}
+  `View all ${Y} books by disagreement`, href('books', '', { y: Y, min, s: 'spread' }), h.divisive, b => [int(b.dist[0]) + ' enthusiastic', int(b.dist[3]) + ' unfavorable'])}
 ${list(thisYear ? 'Most reviewed this year' : `Most reviewed in ${Y}`, `Books with the most reviews published in ${Y}`,
   `View all books by ${Y} review count`, href('books', '', { y: Y, s: 'n' }), h.reviewed, b => [int(b.n), 'reviews'])}
 </div>
